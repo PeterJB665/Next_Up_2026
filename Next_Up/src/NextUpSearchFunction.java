@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -112,6 +113,57 @@ public class NextUpSearchFunction {
         }
 
         return NextUpSearchReturnsDatabaseManager.searchByKeyword(keyword);
+    }
+
+    // Returns up to 6 articles (1 per vertical) for the homepage grid, respecting user blacklists
+    public static List<NextUpSearchReturnsDatabaseManager.SearchResult> getHomepageFeed(String userEmail, boolean forceRefresh) {
+        NextUpSearchReturnsDatabaseManager.initializeDatabase();
+
+        if (forceRefresh || NextUpSearchReturnsDatabaseManager.getAllResults().isEmpty()) {
+            refreshAllFeeds();
+        }
+
+        List<String> userBlacklisted = (userEmail != null && !userEmail.trim().isEmpty())
+                ? NextUpUsersDatabaseManager.getUserBlacklistedSites(userEmail)
+                : new ArrayList<>();
+
+        List<NextUpSearchReturnsDatabaseManager.SearchResult> homepageSelection = new ArrayList<>();
+
+        for (String category : CATEGORY_FEEDS.keySet()) {
+            List<NextUpSearchReturnsDatabaseManager.SearchResult> categoryResults =
+                    NextUpSearchReturnsDatabaseManager.getResultsByTopics(Collections.singletonList(category));
+
+            // Filter out any domains the user blacklisted in their Profile
+            List<NextUpSearchReturnsDatabaseManager.SearchResult> validResults = new ArrayList<>();
+            for (NextUpSearchReturnsDatabaseManager.SearchResult r : categoryResults) {
+                if (!isUserBlacklisted(r.url, userBlacklisted)) {
+                    validResults.add(r);
+                }
+            }
+
+            if (!validResults.isEmpty()) {
+                // On Refresh, shuffle so the user gets a fresh selection even if feeds haven't posted new items
+                if (forceRefresh && validResults.size() > 1) {
+                    Collections.shuffle(validResults);
+                }
+                homepageSelection.add(validResults.get(0));
+            }
+        }
+
+        return homepageSelection;
+    }
+
+    private static boolean isUserBlacklisted(String url, List<String> blacklistedDomains) {
+        if (url == null || blacklistedDomains.isEmpty()) {
+            return false;
+        }
+        String lowerUrl = url.toLowerCase();
+        for (String domain : blacklistedDomains) {
+            if (lowerUrl.contains(domain.toLowerCase().trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Connects to a single RSS/Atom feed, parses the XML, and sends records to the Database Manager
