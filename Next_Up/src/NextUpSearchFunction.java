@@ -115,7 +115,7 @@ public class NextUpSearchFunction {
         return NextUpSearchReturnsDatabaseManager.searchByKeyword(keyword);
     }
 
-    // Returns up to 6 articles (1 per vertical) for the homepage grid, respecting user blacklists
+    // Returns up to 6 articles (1 per selected vertical) for the homepage grid, respecting user blacklists
     public static List<NextUpSearchReturnsDatabaseManager.SearchResult> getHomepageFeed(String userEmail, boolean forceRefresh) {
         NextUpSearchReturnsDatabaseManager.initializeDatabase();
 
@@ -123,13 +123,23 @@ public class NextUpSearchFunction {
             refreshAllFeeds();
         }
 
-        List<String> userBlacklisted = (userEmail != null && !userEmail.trim().isEmpty())
-                ? NextUpUsersDatabaseManager.getUserBlacklistedSites(userEmail)
+        boolean hasUser = (userEmail != null && !userEmail.trim().isEmpty());
+
+        List<String> activeCategories = hasUser
+                ? NextUpProfilesDatabaseManager.getUserSelectedCategories(userEmail)
+                : new ArrayList<>(CATEGORY_FEEDS.keySet());
+
+        List<String> userBlacklisted = hasUser
+                ? NextUpProfilesDatabaseManager.getUserBlacklistedSites(userEmail)
                 : new ArrayList<>();
 
         List<NextUpSearchReturnsDatabaseManager.SearchResult> homepageSelection = new ArrayList<>();
 
-        for (String category : CATEGORY_FEEDS.keySet()) {
+        for (String category : activeCategories) {
+            if (!CATEGORY_FEEDS.containsKey(category)) {
+                continue;
+            }
+
             List<NextUpSearchReturnsDatabaseManager.SearchResult> categoryResults =
                     NextUpSearchReturnsDatabaseManager.getResultsByTopics(Collections.singletonList(category));
 
