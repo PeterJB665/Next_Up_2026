@@ -8,6 +8,7 @@ public class NextUp_Profile_Page {
     private JFrame mainFrame;
     private NextUpHome homePage;
     private String currentUserEmail;
+    private int currentUserId;
 
     private JButton categoriesDropdownBtn;
     private JPopupMenu categoryPopupMenu;
@@ -23,6 +24,7 @@ public class NextUp_Profile_Page {
         this.homePage = homePage;
         this.mainFrame = (homePage != null) ? homePage.profile_border : null;
         this.currentUserEmail = (homePage != null) ? homePage.getCurrentUserEmail() : null;
+        this.currentUserId = NextUpUsersDatabaseManager.getUserIdByEmail(this.currentUserEmail);
 
         profileFrame = new JFrame("Next Up - User Settings");
         profileFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -33,12 +35,10 @@ public class NextUp_Profile_Page {
         gbc.fill = GridBagConstraints.HORIZONTAL;
         gbc.insets = new Insets(12, 15, 12, 15);
 
-        // Title Label
         JLabel titleLabel = new JLabel("Account Settings", SwingConstants.CENTER);
         titleLabel.setForeground(Color.BLUE);
         titleLabel.setFont(new Font("Tahoma", Font.BOLD, 22));
 
-        // Settings Buttons
         JButton changeUsernameBtn = new JButton("Change Username");
         JButton changeEmailBtn = new JButton("Change Email");
         JButton changePasswordBtn = new JButton("Change Password");
@@ -53,14 +53,13 @@ public class NextUp_Profile_Page {
             btn.setFont(buttonFont);
             btn.setPreferredSize(buttonSize);
         }
-
         backBtn.setForeground(Color.DARK_GRAY);
 
-        // --- Categories Dropdown Setup ---
-        String[] options = {"Video Games", "TV", "Movies", "Music", "eSports", "Table Top"};
-        List<String> initialSelections = (homePage != null)
-                ? homePage.getSelectedCategories()
-                : new ArrayList<>();
+        // --- Categories Dropdown Setup (reads/writes to NextUpProfilesDatabaseManager by UserID) ---
+        String[] options = NextUpProfilesDatabaseManager.DEFAULT_CATEGORIES.toArray(new String[0]);
+        List<String> initialSelections = (currentUserId > 0)
+                ? NextUpProfilesDatabaseManager.getUserSelectedCategories(currentUserId)
+                : new ArrayList<>(NextUpProfilesDatabaseManager.DEFAULT_CATEGORIES);
 
         categoryCheckBoxes = new ArrayList<>();
         categoryPopupMenu = new JPopupMenu();
@@ -80,7 +79,7 @@ public class NextUp_Profile_Page {
             }
 
             item.addActionListener(e -> {
-                syncCategorySelections();
+                syncCategorySelections(true);
                 categoryPopupMenu.setVisible(true);
             });
 
@@ -92,9 +91,9 @@ public class NextUp_Profile_Page {
                 categoryPopupMenu.show(categoriesDropdownBtn, 0, categoriesDropdownBtn.getHeight())
         );
 
-        syncCategorySelections();
+        syncCategorySelections(false);
 
-        // --- Blacklist Dropdown Setup ---
+        // --- Blacklist Dropdown Setup (reads/writes to NextUpProfilesDatabaseManager by UserID) ---
         String[] websiteOptions = {
                 "tvline.com",
                 "variety.com",
@@ -109,8 +108,8 @@ public class NextUp_Profile_Page {
                 "belloflostsouls.net"
         };
 
-        List<String> initialBlacklisted = (currentUserEmail != null && !currentUserEmail.trim().isEmpty())
-                ? NextUpUsersDatabaseManager.getUserBlacklistedSites(currentUserEmail)
+        List<String> initialBlacklisted = (currentUserId > 0)
+                ? NextUpProfilesDatabaseManager.getUserBlacklistedSites(currentUserId)
                 : new ArrayList<>();
 
         blacklistCheckBoxes = new ArrayList<>();
@@ -182,32 +181,26 @@ public class NextUp_Profile_Page {
             }
         });
 
-        // Add top margin for the title
         gbc.insets = new Insets(30, 15, 15, 15);
         profileFrame.add(titleLabel, gbc);
 
-        // Settings buttons
         gbc.insets = new Insets(10, 15, 10, 15);
         profileFrame.add(changeUsernameBtn, gbc);
         profileFrame.add(changeEmailBtn, gbc);
         profileFrame.add(changePasswordBtn, gbc);
 
-        // Categories dropdown + label
         profileFrame.add(categoriesDropdownBtn, gbc);
         gbc.insets = new Insets(0, 15, 10, 15);
         profileFrame.add(selectedCategoriesLabel, gbc);
 
-        // Blacklist dropdown + label
         gbc.insets = new Insets(10, 15, 10, 15);
         profileFrame.add(blacklistDropdownBtn, gbc);
         gbc.insets = new Insets(0, 15, 10, 15);
         profileFrame.add(blacklistedSitesLabel, gbc);
 
-        // Back button
         gbc.insets = new Insets(25, 15, 15, 15);
         profileFrame.add(backBtn, gbc);
 
-        // Invisible filler
         gbc.weighty = 1.0;
         profileFrame.add(Box.createVerticalGlue(), gbc);
 
@@ -221,7 +214,7 @@ public class NextUp_Profile_Page {
         this.mainFrame = mainFrame;
     }
 
-    private void syncCategorySelections() {
+    private void syncCategorySelections(boolean saveToDb) {
         List<String> selectedItems = new ArrayList<>();
         for (JCheckBoxMenuItem cb : categoryCheckBoxes) {
             if (cb.isSelected()) {
@@ -233,6 +226,10 @@ public class NextUp_Profile_Page {
             selectedCategoriesLabel.setText("Selected: None");
         } else {
             selectedCategoriesLabel.setText("Selected: " + String.join(", ", selectedItems));
+        }
+
+        if (saveToDb && currentUserId > 0) {
+            NextUpProfilesDatabaseManager.saveUserSelectedCategories(currentUserId, selectedItems);
         }
 
         if (homePage != null) {
@@ -254,8 +251,8 @@ public class NextUp_Profile_Page {
             blacklistedSitesLabel.setText("Blacklisted: " + String.join(", ", blacklistedItems));
         }
 
-        if (saveToDb && currentUserEmail != null && !currentUserEmail.trim().isEmpty()) {
-            NextUpUsersDatabaseManager.saveUserBlacklistedSites(currentUserEmail, blacklistedItems);
+        if (saveToDb && currentUserId > 0) {
+            NextUpProfilesDatabaseManager.saveUserBlacklistedSites(currentUserId, blacklistedItems);
         }
     }
 

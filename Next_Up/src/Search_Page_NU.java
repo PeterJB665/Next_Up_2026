@@ -114,7 +114,7 @@ public class Search_Page_NU {
                                 NextUpSearchFunction.executeSearch(query);
 
                         List<String> blacklistedDomains = (currentUserEmail != null && !currentUserEmail.trim().isEmpty())
-                                ? NextUpUsersDatabaseManager.getUserBlacklistedSites(currentUserEmail)
+                                ? NextUpProfilesDatabaseManager.getUserBlacklistedSites(currentUserEmail)
                                 : new ArrayList<>();
 
                         if (blacklistedDomains.isEmpty()) {

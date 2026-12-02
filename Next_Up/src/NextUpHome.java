@@ -1,13 +1,12 @@
 import java.awt.*;
 import java.awt.event.*;
-import java.util.ArrayList;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
 
 public class NextUpHome {
     JFrame profile_border;
-    private JPanel buttonspanel;
     private List<String> selectedCategories = new ArrayList<>();
     private String currentUserEmail;
     private JPanel feed_panel;
@@ -34,11 +33,8 @@ public class NextUpHome {
         textboxespanel.setLayout(new BoxLayout(textboxespanel, BoxLayout.Y_AXIS));
         textboxespanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
 
-        // Set up JPanel belonging to category buttons
-        buttonspanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
-
         // Set up homepage textbox
-        JLabel homepage_message_textbox = new JLabel("<html><p> Welcome to your homepage - Select a category to view its corresponding products! <p><html>");
+        JLabel homepage_message_textbox = new JLabel("<html><p> Welcome to your homepage! <p><html>");
         textboxespanel.add(homepage_message_textbox);
         homepage_message_textbox.setForeground(Color.BLUE);
         homepage_message_textbox.setFont(new Font("Tahoma", Font.BOLD, 18));
@@ -102,7 +98,7 @@ public class NextUpHome {
         topHeaderPanel.add(settingsandlogout_panel, BorderLayout.WEST);
         topHeaderPanel.add(topRightPanel, BorderLayout.EAST);
 
-        // Set up feed panel (2 rows x 3 columns for the 6 verticals)
+        // Set up feed panel (2 rows x 3 columns for the verticals)
         feed_panel = new JPanel(new GridLayout(2, 3, 12, 12));
         feed_panel.setBackground(new Color(235, 238, 242));
         feed_panel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -111,12 +107,13 @@ public class NextUpHome {
         // Set up positions for panels on the frame
         profile_border.add(topHeaderPanel, BorderLayout.NORTH);
         profile_border.add(textandfeedholderpanel, BorderLayout.CENTER);
-        profile_border.add(buttonspanel, BorderLayout.SOUTH);
 
-        // Load saved categories for the logged-in user
+        // Load saved categories for the logged-in user from Profiles DB
         if (currentUserEmail != null && !currentUserEmail.trim().isEmpty()) {
-            List<String> saved = NextUpUsersDatabaseManager.getUserSelectedCategories(currentUserEmail);
-            renderCategoryButtons(saved);
+            List<String> saved = NextUpProfilesDatabaseManager.getUserSelectedCategories(currentUserEmail);
+            this.selectedCategories = (saved != null) ? new ArrayList<>(saved) : new ArrayList<>();
+        } else {
+            this.selectedCategories = new ArrayList<>(NextUpProfilesDatabaseManager.DEFAULT_CATEGORIES);
         }
 
         profile_border.setVisible(true);
@@ -132,31 +129,20 @@ public class NextUpHome {
         return new ArrayList<>(selectedCategories);
     }
 
-    // Updates bottom category buttons and persists selections to the current user's account
+    // Persists selections to the current user's profile and refreshes homepage cards
     public void updateSelectedCategories(List<String> newSelections) {
-        renderCategoryButtons(newSelections);
-
-        if (currentUserEmail != null && !currentUserEmail.trim().isEmpty()) {
-            NextUpUsersDatabaseManager.saveUserSelectedCategories(currentUserEmail, this.selectedCategories);
-        }
-    }
-
-    private void renderCategoryButtons(List<String> selections) {
-        this.selectedCategories = (selections != null)
-                ? new ArrayList<>(selections)
+        this.selectedCategories = (newSelections != null)
+                ? new ArrayList<>(newSelections)
                 : new ArrayList<>();
 
-        buttonspanel.removeAll();
-        for (String item : this.selectedCategories) {
-            JButton categoryButton = new JButton(item);
-            buttonspanel.add(categoryButton);
+        if (currentUserEmail != null && !currentUserEmail.trim().isEmpty()) {
+            NextUpProfilesDatabaseManager.saveUserSelectedCategories(currentUserEmail, this.selectedCategories);
         }
 
-        buttonspanel.revalidate();
-        buttonspanel.repaint();
+        loadHomepageFeed(false);
     }
 
-    // Loads 6 vertical cards off the UI thread (crawls feeds first if forceRefresh is true)
+    // Loads vertical cards off the UI thread (crawls feeds first if forceRefresh is true)
     private void loadHomepageFeed(boolean forceRefresh) {
         refresh_button.setEnabled(false);
         feed_panel.removeAll();
@@ -184,7 +170,7 @@ public class NextUpHome {
 
                     if (results.isEmpty()) {
                         feed_panel.setLayout(new BorderLayout());
-                        feed_panel.add(new JLabel("No articles available. Click Refresh to pull feeds.", SwingConstants.CENTER), BorderLayout.CENTER);
+                        feed_panel.add(new JLabel("No articles available. Select categories in Profile or click Refresh.", SwingConstants.CENTER), BorderLayout.CENTER);
                     } else {
                         feed_panel.setLayout(new GridLayout(2, 3, 12, 12));
                         for (NextUpSearchReturnsDatabaseManager.SearchResult r : results) {
