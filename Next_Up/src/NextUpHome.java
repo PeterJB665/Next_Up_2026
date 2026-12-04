@@ -77,6 +77,7 @@ public class NextUpHome {
         // Profile Button in Top-Right Corner
         JButton profile_button = new JButton("Profile");
         profile_button.setForeground(Color.BLUE);
+        profile_button.setAlignmentX(Component.RIGHT_ALIGNMENT);
         profile_button.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -85,12 +86,15 @@ public class NextUpHome {
             }
         });
 
-        // Refresh Button in Top-Right Corner
+        // Refresh Button beneath Profile Button in Top-Right Corner
         refresh_button = new JButton("Refresh");
+        refresh_button.setAlignmentX(Component.RIGHT_ALIGNMENT);
         refresh_button.addActionListener(e -> loadHomepageFeed(true));
-        JPanel topRightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        topRightPanel.add(refresh_button);
+
+        JPanel topRightPanel = new JPanel();
+        topRightPanel.setLayout(new BoxLayout(topRightPanel, BoxLayout.Y_AXIS));
         topRightPanel.add(profile_button);
+        topRightPanel.add(refresh_button);
 
         // Combine left controls and top-right Profile button into a single header panel
         JPanel topHeaderPanel = new JPanel(new BorderLayout());
