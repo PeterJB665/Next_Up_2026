@@ -231,7 +231,10 @@ public class Search_Page_NU {
                 new SwingWorker<Integer, Void>() {
                     @Override
                     protected Integer doInBackground() {
-                        return NextUpSearchFunction.refreshAllFeeds();
+                        // Crawl the default category feeds and any custom feeds saved to the user's profile
+                        int defaultAdded = NextUpSearchFunction.refreshAllFeeds();
+                        int customAdded = NextUpSearchFunction.crawlUserCustomFeeds(currentUserEmail);
+                        return defaultAdded + customAdded;
                     }
 
                     @Override
