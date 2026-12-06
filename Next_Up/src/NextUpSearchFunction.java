@@ -57,11 +57,28 @@ public class NextUpSearchFunction {
         )));
     }
 
-    // Hooks for future expansion: adding custom user feeds and blacklisting domains
-    public static void addCustomFeed(String category, String feedUrl) {
-        CATEGORY_FEEDS.computeIfAbsent(category, k -> new ArrayList<>()).add(feedUrl);
+    // Loads and crawls all custom RSS/Atom/BlueSky feeds saved to the logged-in user's profile
+    public static int crawlUserCustomFeeds(String userEmail) {
+        if (userEmail == null || userEmail.trim().isEmpty()) {
+            return 0;
+        }
+
+        NextUpSearchReturnsDatabaseManager.initializeDatabase();
+        List<NextUpProfilesDatabaseManager.CustomFeed> customFeeds =
+                NextUpProfilesDatabaseManager.getUserCustomFeeds(userEmail);
+
+        int newEntriesCount = 0;
+        for (NextUpProfilesDatabaseManager.CustomFeed feed : customFeeds) {
+            if (isBlacklisted(feed.feedUrl)) {
+                System.out.println("Skipping blacklisted custom feed: " + feed.feedUrl);
+                continue;
+            }
+            newEntriesCount += fetchAndParseFeed(feed.category, feed.feedUrl);
+        }
+        return newEntriesCount;
     }
 
+    // Adds a domain to the global blacklist, preventing the crawler from fetching any feeds from that domain
     public static void addBlacklistedDomain(String domain) {
         BLACKLISTED_DOMAINS.add(domain.toLowerCase().trim());
     }
@@ -121,6 +138,7 @@ public class NextUpSearchFunction {
 
         if (forceRefresh || NextUpSearchReturnsDatabaseManager.getAllResults().isEmpty()) {
             refreshAllFeeds();
+            crawlUserCustomFeeds(userEmail);
         }
 
         boolean hasUser = (userEmail != null && !userEmail.trim().isEmpty());
@@ -206,6 +224,17 @@ public class NextUpSearchFunction {
                     for (int i = 0; i < itemNodes.getLength(); i++) {
                         Element item = (Element) itemNodes.item(i);
                         String title = getTagValue("title", item);
+                        // BlueSky and similar microblog RSS feeds omit <title> and store post text in <description>
+                        if (title.isEmpty()) {
+                            String description = getTagValue("description", item);
+                            // Collapse newlines/extra whitespace so the post displays cleanly on one line
+                            description = description.replaceAll("\\s+", " ").trim();
+                            if (description.length() > 140) {
+                                description = description.substring(0, 137) + "...";
+                            }
+                            title = description;
+                        }
+                        
                         String link = getTagValue("link", item);
                         String pubDate = getTagValue("pubDate", item);
                         if (pubDate.isEmpty()) {

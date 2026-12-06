@@ -1,5 +1,6 @@
 import java.awt.*;
 import java.awt.event.*;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
@@ -77,13 +78,54 @@ public class Search_Page_NU {
         gbc.fill = GridBagConstraints.NONE;
         searchFrame.add(searchButton, gbc);
 
-        // 4. Create Results Display Area
-        JTextArea resultsArea = new JTextArea(15, 40);
-        resultsArea.setEditable(false);
-        resultsArea.setText("search results here...");
-        resultsArea.setFont(new Font("Tahoma", Font.PLAIN, 14));
+        // Allow pressing Enter in the search bar to trigger search
+        searchBar.addActionListener(e -> searchButton.doClick());
 
-        JScrollPane scrollPane = new JScrollPane(resultsArea);
+        // 4. Create Clickable Results List Box
+        DefaultListModel<NextUpSearchReturnsDatabaseManager.SearchResult> resultsModel = new DefaultListModel<>();
+        JList<NextUpSearchReturnsDatabaseManager.SearchResult> resultsList = new JList<>(resultsModel);
+        resultsList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        resultsList.setFont(new Font("Tahoma", Font.PLAIN, 13));
+        resultsList.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        resultsList.setCellRenderer(new SearchResultRenderer());
+
+        // Status label above/inside results area for messages and counts
+        JLabel statusLabel = new JLabel("Enter a search term and click Search. Click any result to open in your browser.");
+        statusLabel.setFont(new Font("Tahoma", Font.ITALIC, 12));
+        statusLabel.setForeground(Color.DARK_GRAY);
+
+        JPanel resultsContainer = new JPanel(new BorderLayout(0, 6));
+        resultsContainer.add(statusLabel, BorderLayout.NORTH);
+        resultsContainer.add(new JScrollPane(resultsList), BorderLayout.CENTER);
+
+        // Open clicked result in the user's default browser
+        resultsList.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)) {
+                    int index = resultsList.locationToIndex(e.getPoint());
+                    if (index >= 0 && resultsList.getCellBounds(index, index).contains(e.getPoint())) {
+                        NextUpSearchReturnsDatabaseManager.SearchResult clicked = resultsModel.getElementAt(index);
+                        if (clicked != null) {
+                            openInDefaultBrowser(searchFrame, clicked.url);
+                        }
+                    }
+                }
+            }
+        });
+
+        // Also support opening the selected result with Enter key
+        resultsList.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    NextUpSearchReturnsDatabaseManager.SearchResult selected = resultsList.getSelectedValue();
+                    if (selected != null) {
+                        openInDefaultBrowser(searchFrame, selected.url);
+                    }
+                }
+            }
+        });
 
         gbc.gridx = 0;
         gbc.gridy = 2;
@@ -91,7 +133,7 @@ public class Search_Page_NU {
         gbc.fill = GridBagConstraints.BOTH;
         gbc.weightx = 1.0;
         gbc.weighty = 1.0;
-        searchFrame.add(scrollPane, gbc);
+        searchFrame.add(resultsContainer, gbc);
 
         // 5. Add Action Listener to Search Button (Calls NextUpSearchFunction off the UI thread)
         searchButton.addActionListener(new ActionListener() {
@@ -100,12 +142,14 @@ public class Search_Page_NU {
                 String query = searchBar.getText();
 
                 if (query.equals(placeholderText) || query.trim().isEmpty()) {
-                    resultsArea.setText("Please enter a valid search term.");
+                    resultsModel.clear();
+                    statusLabel.setText("Please enter a valid search term.");
                     return;
                 }
 
                 searchButton.setEnabled(false);
-                resultsArea.setText("Searching for \"" + query.trim() + "\"...");
+                resultsModel.clear();
+                statusLabel.setText("Searching for \"" + query.trim() + "\"...");
 
                 new SwingWorker<List<NextUpSearchReturnsDatabaseManager.SearchResult>, Void>() {
                     @Override
@@ -134,20 +178,20 @@ public class Search_Page_NU {
                     protected void done() {
                         try {
                             List<NextUpSearchReturnsDatabaseManager.SearchResult> results = get();
+                            resultsModel.clear();
                             if (results.isEmpty()) {
-                                resultsArea.setText("No results found for: " + query.trim()
-                                        + "\n\nTry clicking 'Refresh Feeds' or adjusting your blacklisted websites in Profile.");
+                                statusLabel.setText("No results found for: " + query.trim()
+                                        + " — Try 'Refresh Feeds' or check blacklisted sites in Profile.");
                             } else {
-                                StringBuilder sb = new StringBuilder();
-                                sb.append("Found ").append(results.size()).append(" result(s):\n\n");
+                                statusLabel.setText("Found " + results.size()
+                                        + " result(s) — click an item to open in browser:");
                                 for (NextUpSearchReturnsDatabaseManager.SearchResult r : results) {
-                                    sb.append(r.toString()).append("\n\n");
+                                    resultsModel.addElement(r);
                                 }
-                                resultsArea.setText(sb.toString());
-                                resultsArea.setCaretPosition(0);
+                                resultsList.ensureIndexIsVisible(0);
                             }
                         } catch (Exception ex) {
-                            resultsArea.setText("Error retrieving search results: " + ex.getMessage());
+                            statusLabel.setText("Error retrieving search results: " + ex.getMessage());
                         } finally {
                             searchButton.setEnabled(true);
                         }
@@ -181,22 +225,26 @@ public class Search_Page_NU {
             public void actionPerformed(ActionEvent e) {
                 refreshButton.setEnabled(false);
                 searchButton.setEnabled(false);
-                resultsArea.setText("Crawling RSS feeds and updating database... Please wait.");
+                resultsModel.clear();
+                statusLabel.setText("Crawling RSS feeds and updating database... Please wait.");
 
                 new SwingWorker<Integer, Void>() {
                     @Override
                     protected Integer doInBackground() {
-                        return NextUpSearchFunction.refreshAllFeeds();
+                        // Crawl the default category feeds and any custom feeds saved to the user's profile
+                        int defaultAdded = NextUpSearchFunction.refreshAllFeeds();
+                        int customAdded = NextUpSearchFunction.crawlUserCustomFeeds(currentUserEmail);
+                        return defaultAdded + customAdded;
                     }
 
                     @Override
                     protected void done() {
                         try {
                             int added = get();
-                            resultsArea.setText("Feed refresh complete. " + added
-                                    + " new article(s) added to the database.\nEnter a search term above to query them.");
+                            statusLabel.setText("Feed refresh complete. " + added
+                                    + " new article(s) added to the database. Enter a search term above to query them.");
                         } catch (Exception ex) {
-                            resultsArea.setText("Error refreshing feeds: " + ex.getMessage());
+                            statusLabel.setText("Error refreshing feeds: " + ex.getMessage());
                         } finally {
                             refreshButton.setEnabled(true);
                             searchButton.setEnabled(true);
@@ -213,6 +261,100 @@ public class Search_Page_NU {
         searchFrame.setSize(800, 500);
         searchFrame.setLocationRelativeTo(null);
         searchFrame.setVisible(true);
+    }
+
+    private static void openInDefaultBrowser(Component parent, String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(parent, "This result does not have a valid URL.");
+            return;
+        }
+
+        String formattedUrl = rawUrl.trim();
+        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
+            formattedUrl = "https://" + formattedUrl;
+        }
+
+        final String targetUrl = formattedUrl;
+        try {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                URI uri = new URI(targetUrl);
+                new SwingWorker<Void, Void>() {
+                    @Override
+                    protected Void doInBackground() throws Exception {
+                        Desktop.getDesktop().browse(uri);
+                        return null;
+                    }
+
+                    @Override
+                    protected void done() {
+                        try {
+                            get();
+                        } catch (Exception ex) {
+                            JOptionPane.showMessageDialog(parent, "Couldn't open link:\n" + targetUrl);
+                        }
+                    }
+                }.execute();
+            } else {
+                JOptionPane.showMessageDialog(parent, "Opening links is not supported on this system:\n" + targetUrl);
+            }
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(parent, "Invalid URL:\n" + targetUrl);
+        }
+    }
+
+    private static class SearchResultRenderer extends JPanel implements ListCellRenderer<NextUpSearchReturnsDatabaseManager.SearchResult> {
+        private final JLabel titleLabel = new JLabel();
+        private final JLabel metaLabel = new JLabel();
+
+        public SearchResultRenderer() {
+            setLayout(new BorderLayout(0, 2));
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(225, 228, 232)),
+                    BorderFactory.createEmptyBorder(8, 10, 8, 10)
+            ));
+            titleLabel.setFont(new Font("Tahoma", Font.BOLD, 13));
+            metaLabel.setFont(new Font("Tahoma", Font.PLAIN, 11));
+            add(titleLabel, BorderLayout.NORTH);
+            add(metaLabel, BorderLayout.SOUTH);
+        }
+
+        @Override
+        public Component getListCellRendererComponent(
+                JList<? extends NextUpSearchReturnsDatabaseManager.SearchResult> list,
+                NextUpSearchReturnsDatabaseManager.SearchResult value,
+                int index,
+                boolean isSelected,
+                boolean cellHasFocus) {
+
+            String safeTitle = escapeHtml(value.title);
+            String safeTopic = escapeHtml(value.topic);
+            String safeDate = escapeHtml(value.datePublished);
+            String safeUrl = escapeHtml(value.url);
+
+            titleLabel.setText("<html><u>" + safeTitle + "</u></html>");
+            metaLabel.setText("[" + safeTopic + "]  •  " + safeDate + "  •  " + safeUrl);
+
+            if (isSelected) {
+                setBackground(new Color(220, 235, 252));
+                titleLabel.setForeground(new Color(10, 70, 160));
+                metaLabel.setForeground(new Color(40, 55, 75));
+            } else {
+                setBackground(index % 2 == 0 ? Color.WHITE : new Color(249, 250, 252));
+                titleLabel.setForeground(new Color(20, 90, 190));
+                metaLabel.setForeground(Color.GRAY);
+            }
+
+            return this;
+        }
+
+        private static String escapeHtml(String text) {
+            if (text == null) {
+                return "";
+            }
+            return text.replace("&", "&amp;")
+                       .replace("<", "&lt;")
+                       .replace(">", "&gt;");
+        }
     }
 
     private static boolean isUrlBlacklisted(String url, List<String> blacklistedDomains) {

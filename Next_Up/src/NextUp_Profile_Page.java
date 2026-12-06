@@ -42,12 +42,13 @@ public class NextUp_Profile_Page {
         JButton changeUsernameBtn = new JButton("Change Username");
         JButton changeEmailBtn = new JButton("Change Email");
         JButton changePasswordBtn = new JButton("Change Password");
+        JButton addCustomFeedBtn = new JButton("Add Custom Feed");
         JButton backBtn = new JButton("Back to NextUp");
 
         Font buttonFont = new Font("Tahoma", Font.BOLD, 18);
         Dimension buttonSize = new Dimension(250, 45);
 
-        JButton[] buttons = {changeUsernameBtn, changeEmailBtn, changePasswordBtn, backBtn};
+        JButton[] buttons = {changeUsernameBtn, changeEmailBtn, changePasswordBtn, addCustomFeedBtn, backBtn};
         for (JButton btn : buttons) {
             btn.setForeground(Color.BLUE);
             btn.setFont(buttonFont);
@@ -172,6 +173,9 @@ public class NextUp_Profile_Page {
             }
         });
 
+        // Opens the Add Custom Feed dialog when clicked
+        addCustomFeedBtn.addActionListener(e -> openAddCustomFeedDialog());
+
         backBtn.addActionListener(e -> {
             profileFrame.dispose();
             if (mainFrame != null) {
@@ -192,6 +196,10 @@ public class NextUp_Profile_Page {
         profileFrame.add(categoriesDropdownBtn, gbc);
         gbc.insets = new Insets(0, 15, 10, 15);
         profileFrame.add(selectedCategoriesLabel, gbc);
+
+        // Add Custom Feed button positioned above Blacklist and below Categories
+        gbc.insets = new Insets(10, 15, 10, 15);
+        profileFrame.add(addCustomFeedBtn, gbc);
 
         gbc.insets = new Insets(10, 15, 10, 15);
         profileFrame.add(blacklistDropdownBtn, gbc);
@@ -253,6 +261,73 @@ public class NextUp_Profile_Page {
 
         if (saveToDb && currentUserId > 0) {
             NextUpProfilesDatabaseManager.saveUserBlacklistedSites(currentUserId, blacklistedItems);
+        }
+    }
+
+    // Opens a modal dialog allowing the user to add a custom RSS/Atom or social media feed to their profile
+    private void openAddCustomFeedDialog() {
+        if (currentUserId <= 0) {
+            JOptionPane.showMessageDialog(profileFrame, "You must be logged in to save custom feeds.");
+            return;
+        }
+
+        // Build the input form panel for Category, Source Type, and Feed URL
+        JPanel formPanel = new JPanel(new GridBagLayout());
+        GridBagConstraints dgbc = new GridBagConstraints();
+        dgbc.insets = new Insets(6, 6, 6, 6);
+        dgbc.fill = GridBagConstraints.HORIZONTAL;
+
+        String[] categories = NextUpProfilesDatabaseManager.DEFAULT_CATEGORIES.toArray(new String[0]);
+        JComboBox<String> categoryBox = new JComboBox<>(categories);
+
+        String[] sourceTypes = {"RSS/Atom", "BlueSky", "Facebook", "Instagram", "X", "TikTok"};
+        JComboBox<String> sourceTypeBox = new JComboBox<>(sourceTypes);
+
+        JTextField urlField = new JTextField(25);
+
+        dgbc.gridx = 0; dgbc.gridy = 0; formPanel.add(new JLabel("Category:"), dgbc);
+        dgbc.gridx = 1; formPanel.add(categoryBox, dgbc);
+
+        dgbc.gridx = 0; dgbc.gridy = 1; formPanel.add(new JLabel("Source Type:"), dgbc);
+        dgbc.gridx = 1; formPanel.add(sourceTypeBox, dgbc);
+
+        dgbc.gridx = 0; dgbc.gridy = 2; formPanel.add(new JLabel("Feed / Profile URL:"), dgbc);
+        dgbc.gridx = 1; formPanel.add(urlField, dgbc);
+
+        int result = JOptionPane.showConfirmDialog(
+                profileFrame,
+                formPanel,
+                "Add Custom Feed",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (result == JOptionPane.OK_OPTION) {
+            String selectedCategory = (String) categoryBox.getSelectedItem();
+            String selectedSource = (String) sourceTypeBox.getSelectedItem();
+            String enteredUrl = urlField.getText().trim();
+
+            if (enteredUrl.isEmpty()) {
+                JOptionPane.showMessageDialog(profileFrame, "Please enter a valid feed URL.");
+                return;
+            }
+
+            // Automatically append /rss for standard BlueSky profile links so the XML crawler can read them
+            if ("BlueSky".equals(selectedSource)
+                    && enteredUrl.contains("bsky.app/profile/")
+                    && !enteredUrl.endsWith("/rss")) {
+                enteredUrl = enteredUrl.replaceAll("/+$", "") + "/rss";
+            }
+
+            boolean added = NextUpProfilesDatabaseManager.addCustomFeed(
+                    currentUserId, selectedCategory, selectedSource, enteredUrl
+            );
+
+            if (added) {
+                JOptionPane.showMessageDialog(profileFrame, "Custom feed added:\n" + enteredUrl);
+            } else {
+                JOptionPane.showMessageDialog(profileFrame, "Could not add feed (it may already be in your profile).");
+            }
         }
     }
 

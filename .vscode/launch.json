@@ -1,0 +1,19 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "NextUp",
+            "request": "launch",
+            "mainClass": "NextUp",
+            "projectName": "NextUp2026_82700aaf"
+        },
+        {
+            "type": "java",
+            "name": "Run Current File (Next_Up cwd)",
+            "request": "launch",
+            "mainClass": "${file}",
+            "cwd": "${workspaceFolder}/Next_Up"
+        }
+    ]
+}
